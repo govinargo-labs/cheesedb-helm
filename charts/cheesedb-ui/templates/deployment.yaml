@@ -1,0 +1,198 @@
+{{- $url := include "cheesedb-ui.serverURL" . }}
+{{- $ca := include "cheesedb-ui.caSecret" . }}
+{{- $admin := include "cheesedb-ui.adminSecret" . }}
+{{- if and .Values.agent.existingSecret (not .Values.agent.name) }}
+{{- fail "agent.existingSecret needs agent.name" }}
+{{- end }}
+{{- $scheme := ternary "HTTPS" "HTTP" (ne .Values.tls.existingSecret "") }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "cheesedb-ui.fullname" . }}
+  labels:
+    {{- include "cheesedb-ui.labels" . | nindent 4 }}
+spec:
+  # One: logins and agents added in the UI live in its memory, so a second
+  # pod would not know them.
+  replicas: 1
+  # The state volume can be attached to one pod at a time.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "cheesedb-ui.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "cheesedb-ui.selectorLabels" . | nindent 8 }}
+      annotations:
+        # Restart when the password changes (the UI reads it at start).
+        checksum/password: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      # The UI never talks to the Kubernetes API.
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: ui
+          image: {{ include "cheesedb-ui.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - --listen=:7800
+            - --server={{ $url }}
+            - --ca=/server-ca/ca.crt
+            {{- if .Values.persistence.enabled }}
+            - --state=/state/state.json
+            {{- end }}
+            {{- if .Values.chat.allowHTTP }}
+            - --allow-http-models
+            {{- end }}
+            {{- with .Values.agent.name }}
+            - --agent={{ . }}
+            {{- end }}
+            {{- if .Values.tls.existingSecret }}
+            - --tls-cert=/tls/tls.crt
+            - --tls-key=/tls/tls.key
+            {{- end }}
+          # Secrets as files, not environment variables: those show up in
+          # more places (crash reports, child processes, kubectl describe).
+          env:
+            - name: CHEESEDB_UI_PASSWORD_FILE
+              value: /secrets/password/password
+            {{- if .Values.agent.existingSecret }}
+            - name: CHEESEDB_UI_AGENT_TOKEN_FILE
+              value: /secrets/agent/token
+            {{- end }}
+            {{- if $admin }}
+            - name: CHEESEDB_UI_ADMIN_TOKEN_FILE
+              value: /secrets/admin/admin-token
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: 7800
+          readinessProbe:
+            httpGet:
+              path: /login
+              port: http
+              scheme: {{ $scheme }}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /login
+              port: http
+              scheme: {{ $scheme }}
+            periodSeconds: 30
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            {{- if .Values.persistence.enabled }}
+            - name: state
+              mountPath: /state
+            {{- end }}
+            - name: server-ca
+              mountPath: /server-ca
+              readOnly: true
+            - name: password
+              mountPath: /secrets/password
+              readOnly: true
+            {{- if .Values.agent.existingSecret }}
+            - name: agent
+              mountPath: /secrets/agent
+              readOnly: true
+            {{- end }}
+            {{- if $admin }}
+            - name: admin
+              mountPath: /secrets/admin
+              readOnly: true
+            {{- end }}
+            {{- if .Values.tls.existingSecret }}
+            - name: tls
+              mountPath: /tls
+              readOnly: true
+            {{- end }}
+      volumes:
+        {{- if .Values.persistence.enabled }}
+        - name: state
+          persistentVolumeClaim:
+            claimName: {{ include "cheesedb-ui.fullname" . }}-state
+        {{- end }}
+        # Only the certificate to trust; never the server's key.
+        - name: server-ca
+          secret:
+            secretName: {{ $ca }}
+            items:
+              - key: {{ .Values.server.caSecretKey }}
+                path: ca.crt
+            defaultMode: 0440
+        - name: password
+          secret:
+            secretName: {{ include "cheesedb-ui.passwordSecret" . }}
+            items:
+              - key: password
+                path: password
+            defaultMode: 0440
+        {{- with .Values.agent.existingSecret }}
+        - name: agent
+          secret:
+            secretName: {{ . }}
+            items:
+              - key: token
+                path: token
+            defaultMode: 0440
+        {{- end }}
+        {{- if $admin }}
+        - name: admin
+          secret:
+            secretName: {{ $admin }}
+            items:
+              - key: {{ .Values.adminToken.key }}
+                path: admin-token
+            defaultMode: 0440
+        {{- end }}
+        {{- with .Values.tls.existingSecret }}
+        - name: tls
+          secret:
+            secretName: {{ . }}
+            defaultMode: 0440
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "cheesedb-ui.fullname" . }}
+  labels:
+    {{- include "cheesedb-ui.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    {{- include "cheesedb-ui.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: http

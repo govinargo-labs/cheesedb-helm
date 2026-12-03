@@ -1,95 +1,33 @@
-# Values for the cheesedb chart.
-
-image:
-  repository: ghcr.io/govinargo-labs/cheesedb
-  # Default: the chart's appVersion.
-  tag: ""
-  # Optional, e.g. sha256:4f2c...: run exactly this image, even if someone
-  # moves the tag. Each release's image is signed; check the digest with
-  # cosign verify (see the README) before pinning it here.
-  digest: ""
-  pullPolicy: IfNotPresent
-imagePullSecrets: []
-
-# The admin token creates and deletes agents. The server keeps only its
-# SHA-256 (the "key hash"), never the token.
-admin:
-  # Leave all three empty and the chart makes a random admin token on first
-  # install, keeps it (and its hash) in the Secret <release>-cheesedb-admin,
-  # and reuses it on upgrades. Read it with the command in the notes printed
-  # after install.
-  #
-  # Or keep the token out of the cluster: make one yourself and give only
-  # its hash, which is safe to store anywhere (the token cannot be worked
-  # out from it):
-  #   TOKEN=$(openssl rand -hex 32)
-  #   printf %s "$TOKEN" | shasum -a 256 | cut -d' ' -f1
-  keyHash: ""
-  # Or name your own Secret holding the hash under the key "admin.key".
-  existingSecret: ""
-
-# The server serves TLS only.
-tls:
-  # selfSigned: the chart makes a small certificate authority and a
-  #   certificate signed by it, keeps them in the Secret <release>-cheesedb-tls
-  #   and reuses them on upgrades. Clients trust its ca.crt.
-  # certManager: a cert-manager Certificate from issuerRef.
-  # existingSecret: your own kubernetes.io/tls Secret.
-  mode: selfSigned
-  existingSecret: ""
-  certManager:
-    issuerRef:
-      name: ""
-      kind: Issuer
-  # More names for the certificate. It always covers the service's names
-  # (<name>, <name>.<namespace>, ...svc, ...svc.cluster.local), localhost
-  # and 127.0.0.1 (for kubectl port-forward).
-  extraDnsNames: []
-  validDays: 1825
-
-# One volume holds the store. The server is a single writer: never more
-# than one pod, so there is no replicas setting.
-persistence:
-  size: 10Gi
-  storageClass: ""
-  accessMode: ReadWriteOnce
-
-service:
-  # Keep ClusterIP. LoadBalancer or NodePort puts the server outside the
-  # cluster, often on the internet, where anyone holding an agent's token
-  # can read and erase that agent's memory (the server is a preview).
-  type: ClusterIP
-  port: 7700
+# Values for the cheesedb chart: the server and the UI in one install.
+#
+#   helm install mem ./charts/cheesedb -n cheesedb --create-namespace
+#
+# Each part is its own chart: every value of charts/cheesedb-server goes
+# under "server", every value of charts/cheesedb-ui under "ui", e.g.
+#   --set server.persistence.size=20Gi --set ui.chat.allowHTTP=true
 
 server:
-  # Extra flags for cheesedb serve, e.g. ["--quiet"] for no request log.
-  extraArgs: []
+  # Only chosen pods reach the server (off by default; see the server
+  # chart). The UI is listed already. Helm replaces a list as a whole, so
+  # when you add your agents' pods, keep the UI's entry in it.
+  networkPolicy:
+    enabled: false
+    from:
+      - podSelector:
+          matchLabels:
+            app.kubernetes.io/name: ui
 
-resources:
-  requests:
-    cpu: 100m
-    memory: 256Mi
-  limits:
-    # An open agent keeps its graph in memory, and each loaded vector index
-    # about one byte per value per vector (1M memories x 768 values: about
-    # 1.1 GB). Size this for your largest agents.
-    memory: 2Gi
-
-# Only let chosen pods reach the server, and let it send nothing out.
-# Recommended: while it is off, every pod in the cluster can reach the
-# server (it still needs a token). Off by default only because it must
-# name your agents' pods in "from", which the chart cannot guess.
-# Needs a network plugin that enforces NetworkPolicy. Turning it on
-# requires at least one peer in "from".
-networkPolicy:
-  enabled: false
-  # Peers allowed in, as NetworkPolicy "from" entries, e.g.
-  #   - podSelector:
-  #       matchLabels:
-  #         app: my-agent
-  from: []
-
-podAnnotations: {}
-nodeSelector: {}
-tolerations: []
-affinity: {}
+ui:
+  # The web UI. It can read, write, recall and erase memories: anyone with
+  # its password can. false installs the server alone.
+  enabled: true
+  server:
+    # The server part of this release: the UI finds its address,
+    # certificate and admin token from this name.
+    part: server
+  # With server.admin.keyHash or server.admin.existingSecret the server's
+  # Secret holds no token: give the UI one here, or set fromRelease false
+  # (no admin pages).
+  adminToken:
+    existingSecret: ""
+    fromRelease: true

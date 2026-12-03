@@ -1,0 +1,17 @@
+apiVersion: v2
+name: cheesedb-ui
+description: A web page for trying a cheesedb server by hand (preview). Its own service; installed next to a release of the cheesedb chart.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+home: https://cheesedb.dev/server
+sources:
+  - https://github.com/govinargo-labs/cheesedb-helm
+  - https://github.com/govinargo-labs/cheesedb-ui
+keywords:
+  - database
+  - ai-memory
+  - ui
+annotations:
+  artifacthub.io/license: Apache-2.0
+  artifacthub.io/prerelease: "true"
