@@ -1,8 +1,9 @@
 # Once a day (and by hand from the Actions tab), looks for a cheesedb
 # release newer than the chart's appVersion. If there is one, and its image
 # is published and signed by cheesedb's image workflow, it opens a pull
-# request that moves the chart to it (.github/scripts/bump-app.sh:
-# appVersion, the next minor chart version, README). Nothing is published
+# request that moves the charts to it (.github/scripts/bump-app.sh: the
+# server chart and charts/cheesedb get the new appVersion and their next
+# minor version, README). Nothing is published
 # here: merging the pull request publishes the chart (publish.yaml).
 #
 # Set up once: Settings > Actions > General > Workflow permissions >
@@ -60,7 +61,7 @@ jobs:
             exit 1
           fi
           app=${tag#v}
-          current=$(awk -F'"' '/^appVersion:/ {print $2}' charts/cheesedb/Chart.yaml)
+          current=$(awk -F'"' '/^appVersion:/ {print $2}' charts/cheesedb-server/Chart.yaml)
           branch="bump/cheesedb-$app"
           if [ "$(printf '%s\n%s\n' "$current" "$app" | sort -V | tail -n1)" = "$current" ]; then
             echo "The chart installs cheesedb $current; the newest release is $app. Nothing to do."
@@ -105,9 +106,11 @@ jobs:
           version: ${{ env.HELM_VERSION }}
 
       # The rendered output holds a fresh admin token and TLS key: never kept.
-      - name: Lint and render the chart (output discarded)
+      - name: Lint and render the charts (output discarded)
         if: steps.rel.outputs.app != ''
         run: |
+          helm dependency build ./charts/cheesedb
+          helm lint ./charts/cheesedb-server
           helm lint ./charts/cheesedb
           helm template mem ./charts/cheesedb --namespace cheesedb > /dev/null
 
@@ -130,7 +133,7 @@ jobs:
           gh pr create --base main --head "$BRANCH" \
             --title "Chart $CHART: cheesedb $APP" \
             --body "$(cat <<EOF
-          Moves the chart to [cheesedb v$APP](https://github.com/govinargo-labs/cheesedb/releases/tag/v$APP): \`appVersion\` $APP, chart version $CHART, README.
+          Moves the charts to [cheesedb v$APP](https://github.com/govinargo-labs/cheesedb/releases/tag/v$APP): \`appVersion\` $APP in \`charts/cheesedb-server\` and \`charts/cheesedb\`, chart version $CHART, README.
 
           - The image \`$IMAGE:$APP\` is published and its cosign signature checks out.
           - \`helm lint\` and \`helm template\` pass.
