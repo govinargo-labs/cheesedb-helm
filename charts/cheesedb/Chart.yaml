@@ -2,8 +2,8 @@ apiVersion: v2
 name: cheesedb
 description: The cheesedb memory server for AI agents and its web UI (preview), in one install. Each is its own chart; this one only puts them together.
 type: application
-version: 0.3.0
-appVersion: "0.4.1"
+version: 0.4.0
+appVersion: "0.6.0"
 home: https://cheesedb.dev/server
 sources:
   - https://github.com/govinargo-labs/cheesedb-helm
@@ -20,7 +20,7 @@ annotations:
 dependencies:
   - name: cheesedb-server
     alias: server
-    version: 0.3.0
+    version: 0.4.0
     repository: file://../cheesedb-server
   - name: cheesedb-ui
     alias: ui
