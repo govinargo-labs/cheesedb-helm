@@ -1,0 +1,111 @@
+# cheesedb-ui: a web page for trying a cheesedb server by hand: browse,
+# write, recall and maintenance for one agent at a time. Its own pod, its
+# own chart: it talks to the server only over TLS, like any other client.
+
+image:
+  repository: ghcr.io/govinargo-labs/cheesedb-ui
+  # Default: the chart's appVersion.
+  tag: ""
+  # Optional, e.g. sha256:4f2c...: run exactly this image.
+  digest: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+# The cheesedb server to use. url and caSecret are required when this
+# chart is installed on its own; the cheesedb chart, which installs the
+# server and the UI together, fills them in.
+server:
+  # e.g. https://mem-server.cheesedb.svc:7700 for a cheesedb release
+  # "mem" in namespace "cheesedb". The server's certificate must cover
+  # this name (the cheesedb chart's certificate covers its Service names).
+  url: ""
+  # The Secret holding the certificate to trust: the cheesedb release's
+  # TLS Secret (<release>-server-tls for tls.mode selfSigned), in this
+  # namespace. Only the key below is mounted, never the server's key.
+  caSecret: ""
+  # ca.crt for selfSigned and cert-manager; for your own Secret, the key
+  # of the authority that signed it.
+  caSecretKey: ca.crt
+  # Set by the cheesedb chart: the server's part name in the same release
+  # ("server"). url, caSecret and the admin token then default to that
+  # server's own.
+  part: ""
+  # The server's port, for the default url above.
+  port: 7700
+
+# The login password. Leave existingSecret empty and the chart makes a
+# random one and keeps it on upgrades (read it with the command in the
+# notes). Or name your own Secret holding it under the key "password".
+password:
+  existingSecret: ""
+
+# An agent to start with: its name, and a Secret holding its token under
+# the key "token". Agents created in the UI keep their token in the pod's
+# memory only, so it is gone when the pod restarts.
+agent:
+  name: ""
+  existingSecret: ""
+
+# The server's admin token, to create agents and see the server's status
+# from the UI: a Secret holding it, e.g. the server release's
+# <release>-server-admin (key admin-token). Empty: no admin pages.
+adminToken:
+  existingSecret: ""
+  key: admin-token
+  # With server.part: use that server's own <release>-server-admin when
+  # existingSecret is empty. Set false when that release was given
+  # admin.keyHash or admin.existingSecret (its Secret then holds no token).
+  fromRelease: true
+
+# Where the UI keeps the tokens of agents it creates or is given, so they
+# survive a restart (the server never shows a token twice). A small volume
+# holding one file, mode 0600. Off: tokens live in the pod's memory only.
+persistence:
+  enabled: true
+  size: 64Mi
+  storageClass: ""
+
+# The chat page. Its model and embedding endpoints are typed in the UI.
+chat:
+  # Let the chat reach model and embedding endpoints over plain http on
+  # other machines, e.g. a model on your laptop that kind reaches as
+  # http://host.docker.internal:8001/v1. FOR TESTING ONLY: the API key,
+  # your messages and the memories the model reads cross the network
+  # readable. Off: plain http only to the UI pod itself.
+  allowHTTP: false
+
+# A kubernetes.io/tls Secret: the UI then serves HTTPS. Without it, the UI
+# serves plain HTTP inside the cluster; reach it with kubectl port-forward.
+tls:
+  existingSecret: ""
+
+service:
+  # Keep ClusterIP: the UI can recall and erase memories.
+  type: ClusterIP
+  port: 7800
+
+resources:
+  requests:
+    cpu: 10m
+    memory: 32Mi
+  limits:
+    memory: 128Mi
+
+# Who may connect to the UI. On by default with no peers: no pod in the
+# cluster can reach it (a stranger could otherwise try passwords, or slow
+# you down), and you reach it with kubectl port-forward, which a
+# NetworkPolicy does not block. To let an ingress controller in, list it
+# in "from" as NetworkPolicy peers, e.g.
+#   - namespaceSelector:
+#       matchLabels:
+#         kubernetes.io/metadata.name: ingress-nginx
+# Needs a network plugin that enforces NetworkPolicy; without one this
+# does nothing, and the login's per-address limit is the only guard.
+networkPolicy:
+  enabled: true
+  from: []
+
+podAnnotations: {}
+nodeSelector: {}
+tolerations: []

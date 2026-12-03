@@ -1,35 +1,59 @@
-cheesedb is starting (preview: sessions approved by a person are not built
-yet; keep the server inside a trusted cluster).
+{{- $srv := include "cheesedb.part" (dict "root" . "part" "server") }}
+{{- $ui := include "cheesedb.part" (dict "root" . "part" "ui") }}
+{{- $ns := .Release.Namespace }}
+{{- $port := .Values.server.service.port }}
+{{- $ownAdmin := not (or .Values.server.admin.keyHash .Values.server.admin.existingSecret) }}
+cheesedb is starting: the server ({{ $srv }}){{ if .Values.ui.enabled }} and the web UI ({{ $ui }}){{ end }}.
+Check that the pods are ready:  kubectl get pods -n {{ $ns }}
+{{- if .Values.ui.enabled }}
 
-1. Trust the server's certificate:
-{{- if eq .Values.tls.mode "selfSigned" }}
-   kubectl get secret -n {{ .Release.Namespace }} {{ include "cheesedb.tlsSecret" . }} -o jsonpath='{.data.ca\.crt}' | base64 -d > cheesedb-ca.crt
+OPEN THE UI
+  1. Forward its port (leave this running):
+       kubectl port-forward -n {{ $ns }} svc/{{ $ui }} 7800:{{ .Values.ui.service.port }}
+  2. Get the login password (in a second terminal):
+       kubectl get secret -n {{ $ns }} {{ .Values.ui.password.existingSecret | default $ui }} -o jsonpath='{.data.password}' | base64 -d; echo
+  3. Open http://127.0.0.1:7800 and log in.
+{{- if or $ownAdmin .Values.ui.adminToken.existingSecret }}
+     The UI is already connected to the server with the admin token:
+     create an agent under Connect, then use Add, Records and Chat.
 {{- else }}
-   use the certificate authority that issued the Secret {{ include "cheesedb.tlsSecret" . }}.
+     The UI has no admin token: add an agent under Connect with a token
+     you created with your admin token.
+{{- end }}
 {{- end }}
 
-2. The admin token (creates and deletes agents):
-{{- if or .Values.admin.keyHash .Values.admin.existingSecret }}
-   the token whose hash you gave: ADMIN=<that token>
+USE THE SERVER FROM YOUR OWN PROGRAMS
+  Address (inside the cluster):  https://{{ $srv }}.{{ $ns }}.svc:{{ $port }}
+{{- if eq .Values.server.tls.mode "selfSigned" }}
+  Certificate to trust:
+    kubectl get secret -n {{ $ns }} {{ $srv }}-tls -o jsonpath='{.data.ca\.crt}' | base64 -d > cheesedb-ca.crt
+{{- end }}
+{{- if $ownAdmin }}
+  Admin token (creates and deletes agents; keep it secret):
+    ADMIN=$(kubectl get secret -n {{ $ns }} {{ $srv }}-admin -o jsonpath='{.data.admin-token}' | base64 -d)
 {{- else }}
-   ADMIN=$(kubectl get secret -n {{ .Release.Namespace }} {{ include "cheesedb.adminSecret" . }} -o jsonpath='{.data.admin-token}' | base64 -d)
+  Admin token: the one whose hash you gave (the cluster does not hold it).
 {{- end }}
+  Try it from your machine:
+    kubectl port-forward -n {{ $ns }} svc/{{ $srv }} 7700:{{ $port }}
+    curl --cacert cheesedb-ca.crt https://localhost:7700/v1/health
+    printf 'Authorization: Bearer %s\n' "$ADMIN" | curl --cacert cheesedb-ca.crt -H @- -d '{"name":"alice"}' https://localhost:7700/v1/admin/agents
+  The last line creates agent "alice" and prints its token once: keep it.
+{{- if not .Values.server.networkPolicy.enabled }}
 
-3. Try it from your machine:
-   kubectl port-forward -n {{ .Release.Namespace }} svc/{{ include "cheesedb.fullname" . }} 7700:{{ .Values.service.port }}
-   curl --cacert cheesedb-ca.crt https://localhost:7700/v1/health
-   printf 'Authorization: Bearer %s\n' "$ADMIN" | curl --cacert cheesedb-ca.crt -H @- -d '{"name":"alice"}' https://localhost:7700/v1/admin/agents
-
-Inside the cluster, programs call https://{{ include "cheesedb.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.service.port }}
-and trust the same certificate.
-{{- if not .Values.networkPolicy.enabled }}
-
-WARNING: networkPolicy is off, so every pod in the cluster can reach the
-server. Turn it on and list your agents' pods:
-  --set networkPolicy.enabled=true --set networkPolicy.from[0].podSelector.matchLabels.app=<your-agent>
+WARNING: server.networkPolicy is off, so every pod in the cluster can reach the
+server (each still needs a token). To allow only your agents and the UI:
+  --set server.networkPolicy.enabled=true \
+  --set server.networkPolicy.from[0].podSelector.matchLabels.app\.kubernetes\.io/name=ui \
+  --set server.networkPolicy.from[1].podSelector.matchLabels.app=<your-agent>
 {{- end }}
-{{- if ne .Values.service.type "ClusterIP" }}
+{{- if ne .Values.server.service.type "ClusterIP" }}
 
-WARNING: service.type is {{ .Values.service.type }}, so the server can be reached from
-outside the cluster. Keep it ClusterIP unless you need that.
+WARNING: server.service.type is {{ .Values.server.service.type }}, so the server can be reached
+from outside the cluster.
+{{- end }}
+{{- if and .Values.ui.enabled (ne .Values.ui.service.type "ClusterIP") }}
+
+WARNING: ui.service.type is {{ .Values.ui.service.type }}, so the UI, which can recall and erase
+memories, can be reached from outside the cluster.
 {{- end }}

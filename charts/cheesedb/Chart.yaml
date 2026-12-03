@@ -1,8 +1,8 @@
 apiVersion: v2
 name: cheesedb
-description: The cheesedb memory server for AI agents (preview). One server per store, TLS always.
+description: The cheesedb memory server for AI agents and its web UI (preview), in one install. Each is its own chart; this one only puts them together.
 type: application
-version: 0.2.0
+version: 0.3.0
 appVersion: "0.4.1"
 home: https://cheesedb.dev/server
 sources:
@@ -15,3 +15,15 @@ keywords:
 annotations:
   artifacthub.io/license: Apache-2.0
   artifacthub.io/prerelease: "true"
+# The two parts, each a chart of its own in this repository. Their objects
+# are named <release>-server and <release>-ui.
+dependencies:
+  - name: cheesedb-server
+    alias: server
+    version: 0.3.0
+    repository: file://../cheesedb-server
+  - name: cheesedb-ui
+    alias: ui
+    version: 0.1.0
+    repository: file://../cheesedb-ui
+    condition: ui.enabled

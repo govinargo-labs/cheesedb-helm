@@ -17,3 +17,7 @@ dist/
 
 # OS
 .DS_Store
+
+# Parts copied in by helm dependency build (their source is charts/cheesedb-server and charts/cheesedb-ui)
+charts/cheesedb/charts/
+charts/cheesedb/Chart.lock

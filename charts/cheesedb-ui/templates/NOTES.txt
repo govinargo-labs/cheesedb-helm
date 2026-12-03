@@ -1,0 +1,33 @@
+cheesedb-ui runs as {{ include "cheesedb-ui.fullname" . }} and uses the server at {{ include "cheesedb-ui.serverURL" . }}.
+
+Reach it from your machine:
+   kubectl port-forward -n {{ .Release.Namespace }} svc/{{ include "cheesedb-ui.fullname" . }} 7800:{{ .Values.service.port }}
+   then open {{ ternary "https" "http" (ne .Values.tls.existingSecret "") }}://127.0.0.1:7800 and log in with
+{{- if .Values.password.existingSecret }}
+   the password in your Secret {{ .Values.password.existingSecret }}.
+{{- else }}
+   kubectl get secret -n {{ .Release.Namespace }} {{ include "cheesedb-ui.passwordSecret" . }} -o jsonpath='{.data.password}' | base64 -d
+{{- end }}
+{{- if not .Values.tls.existingSecret }}
+   It serves plain HTTP inside the cluster: use port-forward, never a
+   LoadBalancer or an Ingress without TLS.
+{{- end }}
+{{- if not .Values.server.part }}
+
+If the cheesedb release has networkPolicy.enabled, let this pod in by adding
+to that release's networkPolicy.from:
+   - podSelector:
+       matchLabels:
+         app.kubernetes.io/name: {{ .Chart.Name }}
+         app.kubernetes.io/instance: {{ .Release.Name }}
+{{- end }}
+{{- if ne .Values.service.type "ClusterIP" }}
+
+WARNING: service.type is {{ .Values.service.type }}, so the UI, which can recall and erase
+memories, can be reached from outside the cluster.
+{{- end }}
+{{- if .Values.chat.allowHTTP }}
+
+WARNING: chat.allowHTTP is on: the chat may send its API key, your messages and
+memories over plain http. For testing only.
+{{- end }}

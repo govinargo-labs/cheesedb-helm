@@ -1,0 +1,7 @@
+{{- /* Settings that cannot work together; this file makes no objects. */}}
+{{- if and .Values.ui.enabled (or .Values.server.admin.keyHash .Values.server.admin.existingSecret) .Values.ui.adminToken.fromRelease (not .Values.ui.adminToken.existingSecret) }}
+{{- fail "with server.admin.keyHash or server.admin.existingSecret the server's Secret holds no admin token: set ui.adminToken.existingSecret to a Secret holding it, or ui.adminToken.fromRelease=false (no admin pages)" }}
+{{- end }}
+{{- if and .Values.ui.enabled (eq .Values.server.tls.mode "existingSecret") (not .Values.ui.server.caSecret) }}
+{{- fail "with server.tls.mode existingSecret, set ui.server.caSecret (and ui.server.caSecretKey) to the certificate the UI should trust" }}
+{{- end }}

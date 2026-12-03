@@ -1,18 +1,50 @@
-# cheesedb Helm chart
+# cheesedb Helm charts
 
-Installs the [cheesedb](https://github.com/govinargo-labs/cheesedb) memory server on Kubernetes: one server, one volume, TLS always.
+Installs the [cheesedb](https://github.com/govinargo-labs/cheesedb) memory server and its web UI on Kubernetes: one server, one volume, TLS always.
+
+## Quick start
+
+1. Install the server and the UI:
+
+   ```sh
+   helm install mem oci://ghcr.io/govinargo-labs/charts/cheesedb -n cheesedb --create-namespace
+   ```
+
+2. Get the UI password:
+
+   ```sh
+   kubectl get secret -n cheesedb mem-ui -o jsonpath='{.data.password}' | base64 -d; echo
+   ```
+
+3. Open the UI:
+
+   ```sh
+   kubectl port-forward -n cheesedb svc/mem-ui 7800:7800
+   ```
+
+   Go to http://127.0.0.1:7800, log in, and create an agent under **Connect**.
+
+Server only: add `--set ui.enabled=false` to step 1. Remove everything: `helm uninstall mem -n cheesedb`.
+
+| Chart | What it installs |
+|---|---|
+| `charts/cheesedb` | both, in one install: the two charts below as its parts, `server` and `ui` (no objects of its own) |
+| `charts/cheesedb-server` | the server alone |
+| `charts/cheesedb-ui` | the UI alone, for a server installed elsewhere ([its README](charts/cheesedb-ui/README.md)) |
+
+With `charts/cheesedb`, every value of a part goes under its name: `server.persistence.size`, `ui.chat.allowHTTP`. The values below are the server's: put `server.` in front of them there.
 
 > **Preview.** The server is not released yet, and neither is its image. Sessions approved by a person are still to come, so keep the server inside a cluster you trust.
 
-## What it installs
+## What the server part installs
 
 | Object | What for |
 |---|---|
 | StatefulSet, 1 pod | `cheesedb serve`. Always one pod: a store has one writer, and its lock file refuses a second server. An update stops the old pod before starting the new one. |
 | PersistentVolumeClaim | the store (`/data`), 10 Gi by default |
-| Service `<release>-cheesedb`, port 7700 | HTTPS for programs in the cluster |
-| Secret `<release>-cheesedb-tls` | the server's certificate (see TLS below) |
-| Secret `<release>-cheesedb-admin` | the admin key (see Admin token below) |
+| Service `<release>-server`, port 7700 | HTTPS for programs in the cluster |
+| Secret `<release>-server-tls` | the server's certificate (see TLS below) |
+| Secret `<release>-server-admin` | the admin key (see Admin token below) |
 | NetworkPolicy (off by default, recommended) | only the pods listed in `networkPolicy.from` reach the server (at least one is required); no traffic out |
 
 The pod runs as a non-root user with a read-only root file system, no added capabilities and no Kubernetes API token, and meets the Kubernetes "restricted" Pod Security Standard. The server calls nothing outside: no model, no other service.
@@ -20,8 +52,12 @@ The pod runs as a non-root user with a read-only root file system, no added capa
 **Turn on the NetworkPolicy.** While it is off, every pod in the cluster can reach the server; a token is still needed, but nothing limits who may try. It is off by default only because it must name your agents' pods, which the chart cannot guess:
 
 ```sh
---set networkPolicy.enabled=true --set networkPolicy.from[0].podSelector.matchLabels.app=my-agent
+--set server.networkPolicy.enabled=true \
+--set server.networkPolicy.from[0].podSelector.matchLabels.app\.kubernetes\.io/name=ui \
+--set server.networkPolicy.from[1].podSelector.matchLabels.app=my-agent
 ```
+
+With `charts/cheesedb` the UI's entry is in the list already; Helm replaces a list as a whole, so keep it (the first line above) when you add yours.
 
 Keep `service.type` at `ClusterIP`. `LoadBalancer` or `NodePort` puts the server outside the cluster, often on the internet.
 
@@ -30,11 +66,13 @@ Keep `service.type` at `ClusterIP`. `LoadBalancer` or `NodePort` puts the server
 The chart is published to GitHub's container registry. Needs Helm 3.8 or newer.
 
 ```sh
-helm install mem oci://ghcr.io/govinargo-labs/charts/cheesedb --version 0.2.0 \
+helm install mem oci://ghcr.io/govinargo-labs/charts/cheesedb --version 0.3.0 \
   -n cheesedb --create-namespace
 ```
 
-It runs the image `ghcr.io/govinargo-labs/cheesedb`, tagged with the chart's `appVersion`.
+That starts the server (`mem-server`) and the UI (`mem-ui`); the UI already trusts the server and holds its admin token. `--set ui.enabled=false` installs the server alone. The notes printed after install show how to open the UI and read its password.
+
+It runs the images `ghcr.io/govinargo-labs/cheesedb` and `ghcr.io/govinargo-labs/cheesedb-ui`, tagged with each part's `appVersion`.
 
 ### Check the signatures
 
@@ -56,6 +94,7 @@ To run exactly the image you checked, even if someone moves its tag, pin its dig
 
 | Chart version | Installs cheesedb |
 |---|---|
+| 0.3.x | 0.4.1, and the UI 0.1.0; the server's objects are named `<release>-server` (were `<release>-cheesedb`) |
 | 0.2.x | 0.4.1 (Go 1.26.11, scanned and signed image) |
 | 0.1.x | 0.4.0 |
 
@@ -65,9 +104,9 @@ The chart has its own version: a chart-only fix bumps the patch number (0.1.0 to
 - reach the server with `kubectl port-forward`:
 
 ```sh
-kubectl get secret -n cheesedb mem-cheesedb-tls -o jsonpath='{.data.ca\.crt}' | base64 -d > cheesedb-ca.crt
-ADMIN=$(kubectl get secret -n cheesedb mem-cheesedb-admin -o jsonpath='{.data.admin-token}' | base64 -d)
-kubectl port-forward -n cheesedb svc/mem-cheesedb 7700:7700 &
+kubectl get secret -n cheesedb mem-server-tls -o jsonpath='{.data.ca\.crt}' | base64 -d > cheesedb-ca.crt
+ADMIN=$(kubectl get secret -n cheesedb mem-server-admin -o jsonpath='{.data.admin-token}' | base64 -d)
+kubectl port-forward -n cheesedb svc/mem-server 7700:7700 &
 
 curl --cacert cheesedb-ca.crt https://localhost:7700/v1/health
 # the header comes from stdin, so the token never shows in `ps`
@@ -75,18 +114,21 @@ printf 'Authorization: Bearer %s\n' "$ADMIN" |
   curl --cacert cheesedb-ca.crt -H @- -d '{"name":"alice"}' https://localhost:7700/v1/admin/agents
 ```
 
-Inside the cluster, programs call `https://mem-cheesedb.cheesedb.svc:7700` and trust the same `ca.crt`.
+Inside the cluster, programs call `https://mem-server.cheesedb.svc:7700` and trust the same `ca.crt`.
 
 ## Try your own build on a laptop (kind)
 
 ```sh
 docker build -t cheesedb:dev https://github.com/govinargo-labs/cheesedb.git
+docker build -t cheesedb-ui:dev <your cheesedb-ui folder>
 kind create cluster --name cheesedb
-kind load docker-image cheesedb:dev --name cheesedb
+kind load docker-image cheesedb:dev cheesedb-ui:dev --name cheesedb
 
 git clone https://github.com/govinargo-labs/cheesedb-helm.git && cd cheesedb-helm
+helm dependency build ./charts/cheesedb
 helm install mem ./charts/cheesedb -n cheesedb --create-namespace \
-  --set image.repository=cheesedb --set image.tag=dev --set image.pullPolicy=Never
+  --set server.image.repository=cheesedb --set server.image.tag=dev --set server.image.pullPolicy=Never \
+  --set ui.image.repository=cheesedb-ui --set ui.image.tag=dev --set ui.image.pullPolicy=Never
 ```
 
 ## TLS
@@ -99,19 +141,22 @@ The server serves TLS only; there is no plain HTTP setting. `tls.mode` picks whe
 | `certManager` | A cert-manager `Certificate` from `tls.certManager.issuerRef`. |
 | `existingSecret` | Your own `kubernetes.io/tls` Secret, named in `tls.existingSecret`. |
 
-Add more names with `tls.extraDnsNames`. The self-signed certificate is made once and reused: changing `tls.extraDnsNames` or `validDays` later has no effect until you delete the Secret `<release>-cheesedb-tls` and upgrade (that also makes a new `ca.crt`, which clients must trust again). In `certManager` and `existingSecret` modes the server reads the certificate at start: restart the pod after the certificate is renewed.
+Add more names with `tls.extraDnsNames`. The self-signed certificate is made once and reused: changing `tls.extraDnsNames` or `validDays` later has no effect until you delete the Secret `<release>-server-tls` and upgrade (that also makes a new `ca.crt`, which clients must trust again). In `certManager` and `existingSecret` modes the server reads the certificate at start: restart the pod after the certificate is renewed.
 
 ## Admin token
 
 The admin token creates and deletes agents. The server keeps only its SHA-256 (the key hash) and is given only that file.
 
-- **Default:** the chart makes a random token on first install, keeps it and its hash in the Secret `<release>-cheesedb-admin`, and reuses it on upgrades. Anyone who can read that Secret can act as admin.
+- **Default:** the chart makes a random token on first install, keeps it and its hash in the Secret `<release>-server-admin`, and reuses it on upgrades. The UI part reads the token from there. Anyone who can read that Secret can act as admin.
 - **Keep the token out of the cluster:** make it yourself and give only its hash, which is safe to store anywhere:
 
   ```sh
   TOKEN=$(openssl rand -hex 32)          # keep this one secret: save it in your password manager now
-  helm install mem oci://ghcr.io/govinargo-labs/charts/cheesedb --version 0.2.0 --set admin.keyHash=$(printf %s "$TOKEN" | shasum -a 256 | cut -d' ' -f1)
+  helm install mem oci://ghcr.io/govinargo-labs/charts/cheesedb --version 0.3.0 --set server.admin.keyHash=$(printf %s "$TOKEN" | shasum -a 256 | cut -d' ' -f1) \
+    --set ui.adminToken.fromRelease=false
   ```
+
+  The cluster then holds no admin token, so the UI has no admin pages (`ui.adminToken.fromRelease=false`; the chart refuses to install without it). Create agents with the token yourself, or give the UI a Secret holding it: `ui.adminToken.existingSecret`.
 
 - **Or** name your own Secret holding the hash under the key `admin.key`: `admin.existingSecret`.
 
@@ -136,12 +181,13 @@ Each agent's token is returned once, by the request that creates the agent. The 
 
 ```sh
 helm uninstall mem -n cheesedb
-kubectl delete pvc -n cheesedb data-mem-cheesedb-0   # the store; it is kept unless you delete it
+kubectl delete pvc -n cheesedb data-mem-server-0   # the store; it is kept unless you delete it
+kubectl delete pvc -n cheesedb mem-ui-state         # the UI's agent tokens
 ```
 
 ## Publishing (maintainers)
 
-A push to `main` that changes the chart publishes the `version` in `charts/cheesedb/Chart.yaml` to `oci://ghcr.io/govinargo-labs/charts/cheesedb` (`.github/workflows/publish.yaml`). A version already published is never overwritten: bump `version` to publish a new one. The chart package must be public on ghcr.io for others to install it.
+A push to `main` that changes a chart publishes the `version` in `charts/cheesedb/Chart.yaml` to `oci://ghcr.io/govinargo-labs/charts/cheesedb` (`.github/workflows/publish.yaml`), with both parts inside. A version already published is never overwritten: bump `version` to publish a new one, also after a change to a part only. Locally, run `helm dependency build ./charts/cheesedb` after changing a part. The chart package must be public on ghcr.io for others to install it.
 
 ## License
 
