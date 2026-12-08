@@ -51,6 +51,9 @@ spec:
             - --tls-cert=/tls/tls.crt
             - --tls-key=/tls/tls.key
             - --admin-key=/admin/admin.key
+            {{- if .Values.mcp }}
+            - --mcp
+            {{- end }}
             {{- range .Values.server.extraArgs }}
             - {{ . | quote }}
             {{- end }}
