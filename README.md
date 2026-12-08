@@ -177,6 +177,7 @@ Each agent's token is returned once, by the request that creates the agent. The 
 | `resources` | requests 100m / 256Mi, limit 2Gi | An open agent keeps its graph in memory, and each loaded vector index about one byte per value per vector (1M memories x 768 values: about 1.1 GB). |
 | `service.type`, `service.port` | `ClusterIP`, `7700` | |
 | `server.extraArgs` | `[]` | more `cheesedb serve` flags, e.g. `["--quiet"]` |
+| `mcp` (umbrella: `server.mcp`) | `false` | serve the MCP tools at `/mcp`, for AI apps that connect by URL and for the UI's chat. Needs cheesedb 0.7.0 or later: an older image does not start with it. |
 | `networkPolicy.enabled`, `networkPolicy.from` | `false`, `[]` | |
 | `nodeSelector`, `tolerations`, `affinity`, `podAnnotations` | empty | |
 

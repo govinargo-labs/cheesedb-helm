@@ -65,6 +65,12 @@ server:
   # Extra flags for cheesedb serve, e.g. ["--quiet"] for no request log.
   extraArgs: []
 
+# Serve the MCP tools at /mcp (cheesedb serve --mcp), for AI apps that
+# connect by URL and for the UI's chat. Same token and checks as the API;
+# no search (the server never calls a model). Needs cheesedb 0.7.0 or
+# later: an older image refuses the flag and does not start.
+mcp: false
+
 resources:
   requests:
     cpu: 100m

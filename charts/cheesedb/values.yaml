@@ -7,6 +7,10 @@
 #   --set server.persistence.size=20Gi --set ui.chat.allowHTTP=true
 
 server:
+  # The UI's chat uses the server's MCP tools (/mcp), so the umbrella turns
+  # them on. Same token and checks as the API. Needs cheesedb 0.7.0 or later:
+  # an older server image refuses the flag and does not start.
+  mcp: true
   # Only chosen pods reach the server (off by default; see the server
   # chart). The UI is listed already. Helm replaces a list as a whole, so
   # when you add your agents' pods, keep the UI's entry in it.

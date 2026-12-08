@@ -37,5 +37,5 @@ Things to know:
 - Anyone with the password can read, write and recall for every agent the UI holds. There are no users or roles.
 - Without `tls.existingSecret` the UI serves plain HTTP inside the cluster: reach it with `kubectl port-forward`, never through a LoadBalancer or an Ingress without TLS.
 - With `networkPolicy.enabled` on the cheesedb release, add this pod to its `networkPolicy.from` (the install notes print the selector).
-- The chat page talks to the server over HTTPS with the agent's token, with the same tools as `cheesedb mcp`; search works when you give it an embedding model.
-- The image `ghcr.io/govinargo-labs/cheesedb-ui` is not published yet: build it from the cheesedb-ui repository (`docker build -t cheesedb-ui .`) and set `image.repository`, `image.tag` and `image.pullPolicy=Never` on a local cluster.
+- The chat page uses the server's MCP tools at `/mcp` over HTTPS with the agent's token, so the server needs `--mcp` (cheesedb 0.7.0 or later; the umbrella chart turns it on). Search works when you give the chat an embedding model: the UI adds it, since the server never calls a model.
+- The image `ghcr.io/govinargo-labs/cheesedb-ui` is published with each UI release and signed; to run your own build, set `image.repository`, `image.tag` and `image.pullPolicy=Never` on a local cluster.
