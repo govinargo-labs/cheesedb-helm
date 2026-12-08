@@ -93,6 +93,31 @@ jobs:
         with:
           version: ${{ env.HELM_VERSION }}
 
+      - name: Install cosign
+        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        with:
+          cosign-release: v3.1.4
+
+      # Never publish a chart whose images do not exist yet: the server and
+      # UI images it installs by default (each part's appVersion) must be
+      # published and signed by their own repository's image workflow.
+      # Releasing cheesedb or the UI after merging a chart that needs it
+      # would otherwise leave a published chart that cannot start.
+      - name: Check the images the chart installs are published and signed
+        run: |
+          set -euo pipefail
+          check() {  # image, repository whose image.yml must have signed it
+            cosign verify "$1" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              --certificate-identity-regexp "^https://github\.com/govinargo-labs/$2/\.github/workflows/image\.yml@refs/" \
+              > /dev/null
+            echo "$1 is published and signed by $2's image workflow."
+          }
+          app=$(awk -F'"' '/^appVersion:/ {print $2}' charts/cheesedb-server/Chart.yaml)
+          ui=$(awk -F'"' '/^appVersion:/ {print $2}' charts/cheesedb-ui/Chart.yaml)
+          check "ghcr.io/govinargo-labs/cheesedb:$app" cheesedb
+          check "ghcr.io/govinargo-labs/cheesedb-ui:$ui" cheesedb-ui
+
       - name: Sign in to ghcr.io
         env:
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -138,11 +163,6 @@ jobs:
             exit 1
           fi
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
-
-      - name: Install cosign
-        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
-        with:
-          cosign-release: v3.1.4
 
       # Signed by digest, so the signature belongs to exactly that package.
       # Skipped when this workflow has signed it already, so running again
