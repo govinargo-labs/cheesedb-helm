@@ -66,7 +66,7 @@ Keep `service.type` at `ClusterIP`. `LoadBalancer` or `NodePort` puts the server
 The chart is published to GitHub's container registry. Needs Helm 3.8 or newer.
 
 ```sh
-helm install mem oci://ghcr.io/govinargo-labs/charts/cheesedb --version 0.4.0 \
+helm install mem oci://ghcr.io/govinargo-labs/charts/cheesedb --version 0.5.0 \
   -n cheesedb --create-namespace
 ```
 
@@ -80,7 +80,7 @@ From cheesedb 0.4.1 on, each image is scanned for known vulnerabilities before i
 
 ```sh
 # the image
-cosign verify ghcr.io/govinargo-labs/cheesedb:0.6.0 \
+cosign verify ghcr.io/govinargo-labs/cheesedb:0.7.0 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-identity-regexp '^https://github\.com/govinargo-labs/cheesedb/\.github/workflows/image\.yml@refs/'
 
@@ -94,6 +94,7 @@ To run exactly the image you checked, even if someone moves its tag, pin its dig
 
 | Chart version | Installs cheesedb |
 |---|---|
+| 0.5.x | 0.7.0 |
 | 0.4.x | 0.6.0 |
 | 0.3.x | 0.4.1, and the UI 0.1.0; the server's objects are named `<release>-server` (were `<release>-cheesedb`) |
 | 0.2.x | 0.4.1 (Go 1.26.11, scanned and signed image) |
@@ -155,7 +156,7 @@ The admin token creates and deletes agents. The server keeps only its SHA-256 (t
 
   ```sh
   TOKEN=$(openssl rand -hex 32)          # keep this one secret: save it in your password manager now
-  helm install mem oci://ghcr.io/govinargo-labs/charts/cheesedb --version 0.4.0 --set server.admin.keyHash=$(printf %s "$TOKEN" | shasum -a 256 | cut -d' ' -f1) \
+  helm install mem oci://ghcr.io/govinargo-labs/charts/cheesedb --version 0.5.0 --set server.admin.keyHash=$(printf %s "$TOKEN" | shasum -a 256 | cut -d' ' -f1) \
     --set ui.adminToken.fromRelease=false
   ```
 
